@@ -14,7 +14,7 @@
   .tagline { font-size:15px; color:var(--ink); margin:4px 0 2px; }
   .tagline b { color:var(--crimson); }
   h2 { font-size:22px; margin:22px 0 14px; font-family: Georgia, serif; }
-  .status { font-size:12px; color:var(--crimson); min-height:18px; margin-bottom:8px; }
+  .status { font-size:13px; color:var(--crimson); min-height:20px; margin-bottom:10px; word-break:break-word; }
 
   /* Voting Arena */
   .arena { display:flex; align-items:stretch; justify-content:center; gap:12px; }
@@ -89,9 +89,9 @@
 <main>
   <p class="tagline">Were we adopted for our looks? <b>No.</b> Will we be judged on them? <b>Yes.</b></p>
   <h2>Who&rsquo;s cuter? Click to choose.</h2>
-  <div class="status" id="status">Loading...</div>
+  <div class="status" id="status">Loading Supabase...</div>
 
-  <div class="arena" aria-live="polite">
+  <div class="arena" id="arena" aria-live="polite">
     <button class="card" id="left"><img alt="" /><div class="name"></div><div class="elo"></div></button>
     <div class="or">OR</div>
     <button class="card" id="right"><img alt="" /><div class="name"></div><div class="elo"></div></button>
@@ -105,7 +105,6 @@
 
   <!-- MANAGE PANEL -->
   <section class="manage-panel hidden" id="managePanel">
-    <!-- PASSCODE GATE -->
     <div id="lockGate">
       <h3>Admin Passcode</h3>
       <form id="unlockForm" class="lock-row">
@@ -114,7 +113,6 @@
       </form>
     </div>
 
-    <!-- UNLOCKED ADMIN CONTROLS -->
     <div id="adminArea" class="hidden">
       <div class="panel-header">
         <h3 id="formTitle">Add New Cat</h3>
@@ -172,25 +170,22 @@
     Ratings use the Elo formula, <i>E<sub>A</sub> = 1 / (1 + 10<sup>(R<sub>B</sub> &minus; R<sub>A</sub>)/400</sup>)</i> &mdash; the same one scrawled on the dorm window. No humans were rated in the making of this site.
   </footer>
 </main>
-<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+
 <script>
 // ===== CONFIG =====
 const SUPABASE_URL = "https://tyqzgiybalbcsbrelokj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Knm5JyG4SClmn9eGkH3a8A_YTE76qbb";
 const BUCKET_NAME = "cat-photos";
+const CDN_URLS = [
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
+  "https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js"
+];
 // ==================
 
-if (!window.supabase) {
-  document.getElementById("status").textContent = "Error: Supabase library failed to load.";
-  throw new Error("Supabase library missing");
-}
-  
-
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+const statusEl = document.getElementById("status");
+const arenaEl = document.getElementById("arena");
 const L = document.getElementById("left");
 const R = document.getElementById("right");
-const statusEl = document.getElementById("status");
 const managePanel = document.getElementById("managePanel");
 const toggleManageBtn = document.getElementById("toggleManage");
 const lockGate = document.getElementById("lockGate");
@@ -207,10 +202,51 @@ const formTitle = document.getElementById("formTitle");
 const submitBtn = document.getElementById("submitBtn");
 const cancelEditBtn = document.getElementById("cancelEdit");
 
+let db = null;
 let cats = [];
 let pair = [];
 let busy = false;
 let adminPasscode = sessionStorage.getItem("catmash_passcode") || "";
+
+// Surface any runtime crash directly on mobile screen
+window.addEventListener("error", e => {
+  statusEl.textContent = "JS Error: " + (e.message || "Unknown error");
+});
+window.addEventListener("unhandledrejection", e => {
+  statusEl.textContent = "Error: " + (e.reason?.message || e.reason || "Request failed");
+});
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Failed to load " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function initSupabase() {
+  for (const url of CDN_URLS) {
+    try {
+      await loadScript(url);
+      if (window.supabase && typeof window.supabase.createClient === "function") {
+        db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        return;
+      }
+    } catch (_) {}
+  }
+  throw new Error("Could not load Supabase library from CDN. Check internet connection.");
+}
+
+function withTimeout(promise, ms = 10000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Request timed out (Supabase may be paused or blocked on this network).")), ms)
+    )
+  ]);
+}
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, s => ({
@@ -290,27 +326,40 @@ catFile.onchange = () => {
 
 // --- Load Cats ---
 async function loadCats(pickNewPair = true) {
-  const { data, error } = await db.from("cats").select("*").order("id", { ascending: true });
-  if (error) {
-    statusEl.textContent = "Could not load rankings: " + error.message;
-    return;
-  }
-  cats = data || [];
-  renderManageGrid();
+  if (!db) return;
+  statusEl.textContent = "Fetching cats...";
+  try {
+    const { data, error } = await withTimeout(
+      db.from("cats").select("*").order("id", { ascending: true })
+    );
+    if (error) {
+      statusEl.textContent = "Database error: " + error.message;
+      return;
+    }
 
-  if (cats.length < 2) {
-    statusEl.textContent = "Add at least 2 cats to start voting.";
-    document.getElementById("board").innerHTML = "";
-    document.getElementById("votes").textContent = "· 0 votes";
-    return;
-  }
+    cats = data || [];
+    renderManageGrid();
 
-  statusEl.textContent = "";
-  const validPair = pair.length === 2 && cats[pair[0]] && cats[pair[1]];
-  if (pickNewPair || !validPair) {
-    pick();
-  } else {
-    render();
+    if (cats.length < 2) {
+      arenaEl.classList.add("hidden");
+      statusEl.textContent = cats.length === 0
+        ? "No cats yet — tap 'Manage cats' below to add your first 2 cats."
+        : "1 cat added — add at least 1 more cat in 'Manage cats' to start voting.";
+      document.getElementById("board").innerHTML = "";
+      document.getElementById("votes").textContent = "· 0 votes";
+      return;
+    }
+
+    arenaEl.classList.remove("hidden");
+    statusEl.textContent = "";
+    const validPair = pair.length === 2 && cats[pair[0]] && cats[pair[1]];
+    if (pickNewPair || !validPair) {
+      pick();
+    } else {
+      render();
+    }
+  } catch (err) {
+    statusEl.textContent = "Connection failed: " + err.message;
   }
 }
 
@@ -351,7 +400,7 @@ function render() {
 }
 
 async function vote(side) {
-  if (busy || cats.length < 2) return;
+  if (busy || cats.length < 2 || !db) return;
   busy = true;
 
   const win = cats[pair[side]];
@@ -360,21 +409,19 @@ async function vote(side) {
   (side ? R : L).classList.add("win");
   (side ? L : R).classList.add("lose");
 
-  const { error } = await db.rpc("record_vote", {
-    winner_id: win.id,
-    loser_id: lose.id
-  });
-
-  if (error) {
-    statusEl.textContent = "Vote failed: " + error.message;
+  try {
+    const { error } = await withTimeout(
+      db.rpc("record_vote", { winner_id: win.id, loser_id: lose.id })
+    );
+    if (error) throw error;
+    setTimeout(async () => {
+      await loadCats(true);
+      busy = false;
+    }, 350);
+  } catch (err) {
+    statusEl.textContent = "Vote failed: " + err.message;
     busy = false;
-    return;
   }
-
-  setTimeout(async () => {
-    await loadCats(true);
-    busy = false;
-  }, 400);
 }
 
 // --- Admin Unlock / Lock ---
@@ -385,10 +432,11 @@ function showAdminUI(unlocked) {
 
 unlockForm.onsubmit = async (e) => {
   e.preventDefault();
+  if (!db) return toast("Not connected to Supabase yet", true);
   const code = passcodeInput.value;
   setLoading(true);
   try {
-    const { data, error } = await db.rpc("verify_passcode", { p_passcode: code });
+    const { data, error } = await withTimeout(db.rpc("verify_passcode", { p_passcode: code }));
     if (error) throw error;
     if (!data) {
       toast("Wrong passcode", true);
@@ -413,7 +461,7 @@ document.getElementById("lockBtn").onclick = () => {
   showAdminUI(false);
 };
 
-// --- Manage Panel (Add / Edit / Delete / Reset) ---
+// --- Manage Panel ---
 function renderManageGrid() {
   manageCount.textContent = cats.length;
   const sorted = [...cats].sort((x, y) => y.rating - x.rating);
@@ -451,59 +499,4 @@ function resetForm() {
 
 function startEdit(cat) {
   document.getElementById("catId").value = cat.id;
-  document.getElementById("catName").value = cat.name;
-  document.getElementById("catImg").value = cat.img;
-  catFile.value = "";
-  previewImg.src = cat.img;
-  previewWrap.classList.remove("hidden");
-  formTitle.textContent = `Editing: ${cat.name}`;
-  submitBtn.textContent = "Save Changes";
-  cancelEditBtn.classList.remove("hidden");
-  managePanel.scrollIntoView({ behavior: "smooth" });
-}
-
-catForm.onsubmit = async (e) => {
-  e.preventDefault();
-  const id = document.getElementById("catId").value;
-  const name = document.getElementById("catName").value.trim();
-  const file = catFile.files[0];
-  let imgUrl = document.getElementById("catImg").value.trim();
-
-  if (!name) return toast("Name is required", true);
-  if (!file && !imgUrl) return toast("Upload a photo or enter an image URL", true);
-
-  setLoading(true);
-  try {
-    if (file) {
-      submitBtn.textContent = "Uploading photo...";
-      imgUrl = await uploadPhoto(file);
-    }
-
-    const { error } = id
-      ? await db.rpc("update_cat", { p_passcode: adminPasscode, p_id: parseInt(id, 10), p_name: name, p_img: imgUrl })
-      : await db.rpc("add_cat", { p_passcode: adminPasscode, p_name: name, p_img: imgUrl });
-
-    if (error) throw error;
-    toast(id ? "Cat updated!" : "Cat added!");
-    resetForm();
-    await loadCats(false);
-  } catch (err) {
-    toast("Error: " + err.message, true);
-  } finally {
-    submitBtn.textContent = document.getElementById("catId").value ? "Save Changes" : "Add Cat";
-    setLoading(false);
-  }
-};
-
-async function deleteCat(id) {
-  if (!confirm("Delete this cat permanently?")) return;
-  setLoading(true);
-  try {
-    const { error } = await db.rpc("delete_cat", { p_passcode: adminPasscode, p_id: id });
-    if (error) throw error;
-    toast("Cat deleted");
-    if (Number(document.getElementById("catId").value) === id) resetForm();
-    await loadCats(true);
-  } catch (err) {
-    toast("Delete failed: " + err.message, true);
-  
+  document.getElementById("catName").value = cat.nam
