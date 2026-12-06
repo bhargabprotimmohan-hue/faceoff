@@ -172,14 +172,19 @@
     Ratings use the Elo formula, <i>E<sub>A</sub> = 1 / (1 + 10<sup>(R<sub>B</sub> &minus; R<sub>A</sub>)/400</sup>)</i> &mdash; the same one scrawled on the dorm window. No humans were rated in the making of this site.
   </footer>
 </main>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script>
 // ===== CONFIG =====
 const SUPABASE_URL = "https://tyqzgiybalbcsbrelokj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Knm5JyG4SClmn9eGkH3a8A_YTE76qbb";
 const BUCKET_NAME = "cat-photos";
 // ==================
+
+if (!window.supabase) {
+  document.getElementById("status").textContent = "Error: Supabase library failed to load.";
+  throw new Error("Supabase library missing");
+}
+  
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
