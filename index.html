@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Catmash</title>
+<style>
+  :root { --crimson:#8b1a1a; --crimson-dark:#6e1313; --ink:#1f1f1f; --paper:#ffffff; --muted:#6b6b6b; --line:#d9d9d9; --soft:#f8f8f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: Tahoma, Verdana, Geneva, sans-serif; background:var(--paper); color:var(--ink); font-size:14px; line-height:1.5; }
+  header { background:var(--crimson); color:var(--paper); text-align:center; padding:14px 12px; }
+  header h1 { margin:0; font-family: Georgia, "Times New Roman", serif; font-size:40px; letter-spacing:1px; font-weight:bold; }
+  main { max-width:760px; margin:0 auto; padding:20px 16px 48px; text-align:center; }
+  .tagline { font-size:15px; color:var(--ink); margin:4px 0 2px; }
+  .tagline b { color:var(--crimson); }
+  h2 { font-size:22px; margin:22px 0 14px; font-family: Georgia, serif; }
+  .status { font-size:12px; color:var(--crimson); min-height:18px; margin-bottom:8px; }
+
+  /* Voting Arena */
+  .arena { display:flex; align-items:stretch; justify-content:center; gap:12px; }
+  .card { flex:1; max-width:300px; background:var(--paper); border:1px solid var(--line); padding:8px; cursor:pointer; transition:transform .12s, border-color .12s; font:inherit; color:inherit; }
+  .card:hover, .card:focus-visible { border-color:var(--crimson); transform:translateY(-2px); outline:none; }
+  .card img { width:100%; aspect-ratio:1; object-fit:cover; display:block; background:#eee; }
+  .card .name { margin-top:6px; font-weight:bold; }
+  .card .elo { color:var(--muted); font-size:12px; }
+  .or { align-self:center; font-family:Georgia, serif; font-style:italic; color:var(--muted); font-size:18px; }
+  .card.win { border-color:var(--crimson); animation:pop .35s; }
+  .card.lose { opacity:.45; }
+  @keyframes pop { 50% { transform:scale(1.04); } }
+
+  /* Nav */
+  nav { margin-top:18px; display:flex; gap:18px; justify-content:center; flex-wrap:wrap; font-size:13px; }
+  nav button { background:none; border:none; color:var(--crimson); text-decoration:underline; cursor:pointer; font:inherit; padding:0; }
+  nav button.active { font-weight:bold; }
+
+  /* Rankings Table */
+  table { width:100%; border-collapse:collapse; margin-top:28px; text-align:left; }
+  caption { text-align:left; font-family:Georgia, serif; font-weight:bold; font-size:18px; margin-bottom:6px; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; text-transform:uppercase; color:var(--muted); font-weight:normal; }
+  td img { width:32px; height:32px; object-fit:cover; vertical-align:middle; margin-right:8px; background:#eee; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.top td { color:var(--crimson); font-weight:bold; }
+
+  /* Manage Panel */
+  .hidden { display:none !important; }
+  .manage-panel { margin-top:28px; text-align:left; border:1px solid var(--line); background:var(--soft); padding:16px; }
+  .manage-panel h3 { margin:0 0 12px; font-family:Georgia, serif; font-size:18px; color:var(--crimson); }
+  .panel-header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .panel-header h3 { margin:0; }
+  .lock-row { display:flex; gap:8px; flex-wrap:wrap; }
+  .lock-row input { flex:1; min-width:160px; padding:7px 9px; border:1px solid var(--line); background:var(--paper); font:inherit; }
+  .form-row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .form-group { flex:1; min-width:200px; display:flex; flex-direction:column; gap:4px; }
+  .form-group label { font-size:12px; color:var(--muted); font-weight:bold; }
+  .form-group input { padding:7px 9px; border:1px solid var(--line); background:var(--paper); font:inherit; }
+  .form-group input[type="file"] { padding:5px; }
+  .form-group input:focus { outline:none; border-color:var(--crimson); }
+  .hint { font-size:11px; color:var(--muted); }
+  .preview-wrap { margin:6px 0 10px; }
+  .preview-wrap img { width:84px; height:84px; object-fit:cover; border:1px solid var(--line); background:#eee; display:block; }
+  .form-actions { display:flex; gap:8px; justify-content:flex-end; margin-bottom:18px; flex-wrap:wrap; }
+  .btn { padding:6px 12px; font:inherit; font-size:13px; border:1px solid var(--line); background:var(--paper); color:var(--ink); cursor:pointer; }
+  .btn:hover { border-color:var(--ink); }
+  .btn-primary { background:var(--crimson); border-color:var(--crimson); color:var(--paper); }
+  .btn-primary:hover { background:var(--crimson-dark); border-color:var(--crimson-dark); }
+  .btn-danger { color:var(--crimson); border-color:#e6b8b8; }
+  .btn-danger:hover { background:#fdf2f2; border-color:var(--crimson); }
+
+  .manage-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(155px, 1fr)); gap:10px; }
+  .manage-card { background:var(--paper); border:1px solid var(--line); padding:8px; display:flex; flex-direction:column; }
+  .manage-card img { width:100%; aspect-ratio:1; object-fit:cover; background:#eee; display:block; }
+  .manage-card .m-name { font-weight:bold; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .manage-card .m-meta { font-size:12px; color:var(--muted); margin:2px 0 8px; }
+  .manage-card .m-actions { display:flex; gap:6px; margin-top:auto; }
+  .manage-card .m-actions .btn { flex:1; padding:4px 6px; font-size:12px; }
+
+  /* Toast */
+  .toast { position:fixed; bottom:18px; right:18px; background:var(--ink); color:var(--paper); padding:10px 14px; font-size:13px; z-index:100; box-shadow:0 4px 14px rgba(0,0,0,0.2); }
+  .toast.error { background:var(--crimson); }
+  .loading { opacity:0.6; pointer-events:none; }
+
+  footer { font-size:12px; color:var(--muted); margin-top:30px; }
+  @media (max-width:520px){ header h1{font-size:30px} .or{display:none} .arena{gap:8px} }
+</style>
+</head>
+<body>
+<header><h1>catmash</h1></header>
+<main>
+  <p class="tagline">Were we adopted for our looks? <b>No.</b> Will we be judged on them? <b>Yes.</b></p>
+  <h2>Who&rsquo;s cuter? Click to choose.</h2>
+  <div class="status" id="status">Loading...</div>
+
+  <div class="arena" aria-live="polite">
+    <button class="card" id="left"><img alt="" /><div class="name"></div><div class="elo"></div></button>
+    <div class="or">OR</div>
+    <button class="card" id="right"><img alt="" /><div class="name"></div><div class="elo"></div></button>
+  </div>
+
+  <nav>
+    <button id="skip">Skip this pair</button>
+    <button id="refresh">Refresh rankings</button>
+    <button id="toggleManage">Manage cats</button>
+  </nav>
+
+  <!-- MANAGE PANEL -->
+  <section class="manage-panel hidden" id="managePanel">
+    <!-- PASSCODE GATE -->
+    <div id="lockGate">
+      <h3>Admin Passcode</h3>
+      <form id="unlockForm" class="lock-row">
+        <input type="password" id="passcodeInput" placeholder="Enter admin passcode" required autocomplete="current-password">
+        <button type="submit" class="btn btn-primary" id="unlockBtn">Unlock</button>
+      </form>
+    </div>
+
+    <!-- UNLOCKED ADMIN CONTROLS -->
+    <div id="adminArea" class="hidden">
+      <div class="panel-header">
+        <h3 id="formTitle">Add New Cat</h3>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-danger" id="resetScoresBtn">Reset rankings</button>
+          <button type="button" class="btn" id="lockBtn">Lock</button>
+        </div>
+      </div>
+
+      <form id="catForm">
+        <input type="hidden" id="catId">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="catName">Name *</label>
+            <input type="text" id="catName" required placeholder="e.g. Marmalade">
+          </div>
+          <div class="form-group">
+            <label for="catFile">Upload Photo (from phone/PC)</label>
+            <input type="file" id="catFile" accept="image/*">
+            <span class="hint">Auto-compressed and uploaded to Supabase Storage.</span>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="catImg">Or Image URL / Path</label>
+            <input type="text" id="catImg" placeholder="./img/cat1.jpg or https://...">
+            <span class="hint">Optional if you pick a file above.</span>
+          </div>
+        </div>
+
+        <div class="preview-wrap hidden" id="previewWrap">
+          <img id="previewImg" alt="Preview">
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn hidden" id="cancelEdit">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitBtn">Add Cat</button>
+        </div>
+      </form>
+
+      <h3>All Cats (<span id="manageCount">0</span>)</h3>
+      <div class="manage-grid" id="manageGrid"></div>
+    </div>
+  </section>
+
+  <!-- RANKINGS TABLE -->
+  <table>
+    <caption>Rankings <span id="votes" style="font-weight:normal;font-size:13px;color:var(--muted)"></span></caption>
+    <thead><tr><th>#</th><th>Cat</th><th style="text-align:right">W–L</th><th style="text-align:right">Rating</th></tr></thead>
+    <tbody id="board"></tbody>
+  </table>
+
+  <footer>
+    Ratings use the Elo formula, <i>E<sub>A</sub> = 1 / (1 + 10<sup>(R<sub>B</sub> &minus; R<sub>A</sub>)/400</sup>)</i> &mdash; the same one scrawled on the dorm window. No humans were rated in the making of this site.
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===== CONFIG =====
+const SUPABASE_URL = "https://tyqzgiybalbcsbrelokj.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_Knm5JyG4SClmn9eGkH3a8A_YTE76qbb";
+const BUCKET_NAME = "cat-photos";
+// ==================
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const L = document.getElementById("left");
+const R = document.getElementById("right");
+const statusEl = document.getElementById("status");
+const managePanel = document.getElementById("managePanel");
+const toggleManageBtn = document.getElementById("toggleManage");
+const lockGate = document.getElementById("lockGate");
+const adminArea = document.getElementById("adminArea");
+const unlockForm = document.getElementById("unlockForm");
+const passcodeInput = document.getElementById("passcodeInput");
+const manageGrid = document.getElementById("manageGrid");
+const manageCount = document.getElementById("manageCount");
+const catForm = document.getElementById("catForm");
+const catFile = document.getElementById("catFile");
+const previewWrap = document.getElementById("previewWrap");
+const previewImg = document.getElementById("previewImg");
+const formTitle = document.getElementById("formTitle");
+const submitBtn = document.getElementById("submitBtn");
+const cancelEditBtn = document.getElementById("cancelEdit");
+
+let cats = [];
+let pair = [];
+let busy = false;
+let adminPasscode = sessionStorage.getItem("catmash_passcode") || "";
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[s]));
+}
+
+function toast(msg, isError = false) {
+  const el = document.createElement("div");
+  el.className = `toast ${isError ? "error" : ""}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+function setLoading(isLoading) {
+  managePanel.classList.toggle("loading", isLoading);
+  submitBtn.disabled = isLoading;
+}
+
+// --- Image Compression + Supabase Storage Upload ---
+function compressImage(file, maxSize = 800, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxSize || height > maxSize) {
+        if (width > height) {
+          height = Math.round((height * maxSize) / width);
+          width = maxSize;
+        } else {
+          width = Math.round((width * maxSize) / height);
+          height = maxSize;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        blob => blob ? resolve(blob) : reject(new Error("Image compression failed")),
+        "image/jpeg",
+        quality
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read selected image"));
+    };
+    img.src = url;
+  });
+}
+
+async function uploadPhoto(file) {
+  const blob = await compressImage(file);
+  const fileName = `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await db.storage.from(BUCKET_NAME).upload(fileName, blob, {
+    contentType: "image/jpeg",
+    upsert: false
+  });
+  if (error) throw error;
+  const { data } = db.storage.from(BUCKET_NAME).getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
+catFile.onchange = () => {
+  const file = catFile.files[0];
+  if (!file) {
+    previewWrap.classList.add("hidden");
+    return;
+  }
+  previewImg.src = URL.createObjectURL(file);
+  previewWrap.classList.remove("hidden");
+};
+
+// --- Load Cats ---
+async function loadCats(pickNewPair = true) {
+  const { data, error } = await db.from("cats").select("*").order("id", { ascending: true });
+  if (error) {
+    statusEl.textContent = "Could not load rankings: " + error.message;
+    return;
+  }
+  cats = data || [];
+  renderManageGrid();
+
+  if (cats.length < 2) {
+    statusEl.textContent = "Add at least 2 cats to start voting.";
+    document.getElementById("board").innerHTML = "";
+    document.getElementById("votes").textContent = "· 0 votes";
+    return;
+  }
+
+  statusEl.textContent = "";
+  const validPair = pair.length === 2 && cats[pair[0]] && cats[pair[1]];
+  if (pickNewPair || !validPair) {
+    pick();
+  } else {
+    render();
+  }
+}
+
+// --- Voting Arena ---
+function pick() {
+  if (cats.length < 2) return;
+  let a = Math.floor(Math.random() * cats.length), b;
+  do {
+    b = Math.floor(Math.random() * cats.length);
+  } while (b === a || (cats.length > 2 && pair.includes(a) && pair.includes(b)));
+  pair = [a, b];
+  render();
+}
+
+function fill(el, c) {
+  el.querySelector("img").src = c.img;
+  el.querySelector("img").alt = c.name;
+  el.querySelector(".name").textContent = c.name;
+  el.querySelector(".elo").textContent = `Rating ${Math.round(c.rating)}`;
+  el.setAttribute("aria-label", `Choose ${c.name}`);
+  el.classList.remove("win", "lose");
+}
+
+function render() {
+  fill(L, cats[pair[0]]);
+  fill(R, cats[pair[1]]);
+  const sorted = [...cats].sort((x, y) => y.rating - x.rating);
+  document.getElementById("board").innerHTML = sorted.map((c, i) =>
+    `<tr class="${i === 0 && (c.wins + c.losses) > 0 ? "top" : ""}">` +
+    `<td>${i + 1}</td>` +
+    `<td><img src="${escapeHtml(c.img)}" alt="">${escapeHtml(c.name)}</td>` +
+    `<td class="num">${c.wins}–${c.losses}</td>` +
+    `<td class="num">${Math.round(c.rating)}</td>` +
+    `</tr>`
+  ).join("");
+  const total = cats.reduce((s, c) => s + c.wins, 0);
+  document.getElementById("votes").textContent = `· ${total} vote${total === 1 ? "" : "s"}`;
+}
+
+async function vote(side) {
+  if (busy || cats.length < 2) return;
+  busy = true;
+
+  const win = cats[pair[side]];
+  const lose = cats[pair[1 - side]];
+
+  (side ? R : L).classList.add("win");
+  (side ? L : R).classList.add("lose");
+
+  const { error } = await db.rpc("record_vote", {
+    winner_id: win.id,
+    loser_id: lose.id
+  });
+
+  if (error) {
+    statusEl.textContent = "Vote failed: " + error.message;
+    busy = false;
+    return;
+  }
+
+  setTimeout(async () => {
+    await loadCats(true);
+    busy = false;
+  }, 400);
+}
+
+// --- Admin Unlock / Lock ---
+function showAdminUI(unlocked) {
+  lockGate.classList.toggle("hidden", unlocked);
+  adminArea.classList.toggle("hidden", !unlocked);
+}
+
+unlockForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const code = passcodeInput.value;
+  setLoading(true);
+  try {
+    const { data, error } = await db.rpc("verify_passcode", { p_passcode: code });
+    if (error) throw error;
+    if (!data) {
+      toast("Wrong passcode", true);
+      return;
+    }
+    adminPasscode = code;
+    sessionStorage.setItem("catmash_passcode", code);
+    passcodeInput.value = "";
+    showAdminUI(true);
+    toast("Admin unlocked");
+  } catch (err) {
+    toast("Error: " + err.message, true);
+  } finally {
+    setLoading(false);
+  }
+};
+
+document.getElementById("lockBtn").onclick = () => {
+  adminPasscode = "";
+  sessionStorage.removeItem("catmash_passcode");
+  resetForm();
+  showAdminUI(false);
+};
+
+// --- Manage Panel (Add / Edit / Delete / Reset) ---
+function renderManageGrid() {
+  manageCount.textContent = cats.length;
+  const sorted = [...cats].sort((x, y) => y.rating - x.rating);
+  manageGrid.innerHTML = sorted.map(c => `
+    <div class="manage-card">
+      <img src="${escapeHtml(c.img)}" alt="${escapeHtml(c.name)}" onerror="this.src='https://placehold.co/300x300/eeeeee/6b6b6b?text=No+Image'">
+      <div class="m-name">${escapeHtml(c.name)}</div>
+      <div class="m-meta">Rating ${Math.round(c.rating)} · ${c.wins}W–${c.losses}L</div>
+      <div class="m-actions">
+        <button type="button" class="btn" data-edit="${c.id}">Edit</button>
+        <button type="button" class="btn btn-danger" data-delete="${c.id}">Delete</button>
+      </div>
+    </div>
+  `).join("");
+
+  manageGrid.querySelectorAll("[data-edit]").forEach(btn => {
+    btn.onclick = () => {
+      const cat = cats.find(c => c.id === Number(btn.dataset.edit));
+      if (cat) startEdit(cat);
+    };
+  });
+  manageGrid.querySelectorAll("[data-delete]").forEach(btn => {
+    btn.onclick = () => deleteCat(Number(btn.dataset.delete));
+  });
+}
+
+function resetForm() {
+  catForm.reset();
+  document.getElementById("catId").value = "";
+  previewWrap.classList.add("hidden");
+  formTitle.textContent = "Add New Cat";
+  submitBtn.textContent = "Add Cat";
+  cancelEditBtn.classList.add("hidden");
+}
+
+function startEdit(cat) {
+  document.getElementById("catId").value = cat.id;
+  document.getElementById("catName").value = cat.name;
+  document.getElementById("catImg").value = cat.img;
+  catFile.value = "";
+  previewImg.src = cat.img;
+  previewWrap.classList.remove("hidden");
+  formTitle.textContent = `Editing: ${cat.name}`;
+  submitBtn.textContent = "Save Changes";
+  cancelEditBtn.classList.remove("hidden");
+  managePanel.scrollIntoView({ behavior: "smooth" });
+}
+
+catForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("catId").value;
+  const name = document.getElementById("catName").value.trim();
+  const file = catFile.files[0];
+  let imgUrl = document.getElementById("catImg").value.trim();
+
+  if (!name) return toast("Name is required", true);
+  if (!file && !imgUrl) return toast("Upload a photo or enter an image URL", true);
+
+  setLoading(true);
+  try {
+    if (file) {
+      submitBtn.textContent = "Uploading photo...";
+      imgUrl = await uploadPhoto(file);
+    }
+
+    const { error } = id
+      ? await db.rpc("update_cat", { p_passcode: adminPasscode, p_id: parseInt(id, 10), p_name: name, p_img: imgUrl })
+      : await db.rpc("add_cat", { p_passcode: adminPasscode, p_name: name, p_img: imgUrl });
+
+    if (error) throw error;
+    toast(id ? "Cat updated!" : "Cat added!");
+    resetForm();
+    await loadCats(false);
+  } catch (err) {
+    toast("Error: " + err.message, true);
+  } finally {
+    submitBtn.textContent = document.getElementById("catId").value ? "Save Changes" : "Add Cat";
+    setLoading(false);
+  }
+};
+
+async function deleteCat(id) {
+  if (!confirm("Delete this cat permanently?")) return;
+  setLoading(true);
+  try {
+    const { error } = await db.rpc("delete_cat", { p_passcode: adminPasscode, p_id: id });
+    if (error) throw error;
+    toast("Cat deleted");
+    if (Number(document.getElementById("catId").value) === id) resetForm();
+    await loadCats(true);
+  } catch (err) {
+    toast("Delete failed: " + err.message, true);
+  
